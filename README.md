@@ -17,7 +17,7 @@ cp .env.example .env.local
 - `NEXTAUTH_SECRET`: Generate a random string (e.g. `openssl rand -base64 32`).
 - `ADMIN_EMAIL`: Your initial admin user email address.
 - `ADMIN_PASSWORD`: Your secure initial admin password (minimum 8 characters).
-- `AWS_*`: Your AWS S3 bucket credentials for image uploads.
+- `S3_*`: Your AWS S3 bucket credentials for image uploads (`S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_BUCKET_NAME`).
 - `EMAIL_SERVER_*`: Your Nodemailer SMTP credentials (e.g. Gmail App Password).
 
 ### 3. Install Dependencies
@@ -65,7 +65,7 @@ Access the admin panel at [http://localhost:3000/admin/login](http://localhost:3
    - `MONGODB_URI`
    - `NEXTAUTH_URL` (set to your production domain, e.g. `https://whitecoatclub.com`)
    - `NEXTAUTH_SECRET`
-   - `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_S3_BUCKET_NAME`
+   - `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_BUCKET_NAME`
    - `EMAIL_SERVER_HOST`, `EMAIL_SERVER_PORT`, `EMAIL_SERVER_USER`, `EMAIL_SERVER_PASSWORD`, `EMAIL_FROM`
 4. Click **Deploy**.
 
