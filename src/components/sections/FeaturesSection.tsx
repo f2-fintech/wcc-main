@@ -65,10 +65,7 @@ export function FeaturesSection() {
     mass: 0.6,
   });
 
-  // Per-card computed positions updated on every spring tick
-  const [cardPositions, setCardPositions] = useState<
-    Array<{ x: number; y: number; scale: number; opacity: number; zIndex: number }>
-  >([]);
+  const cards = useRef<(HTMLDivElement | null)[]>([]);
 
   // Responsive dimensions for cards & orbit ellipse
   const [dimensions, setDimensions] = useState({
@@ -112,60 +109,50 @@ export function FeaturesSection() {
     offset: ["start start", "end end"],
   });
 
-  // Map raw scroll to continuousPos; update text index as nearest integer
   useEffect(() => {
-    const total = features.length;
-    if (total === 0) return;
-
-    const unsub = scrollYProgress.on("change", (v) => {
-      // No Math.floor — purely continuous 0 → (total-1)
-      const rawPos = v * (total - 1);
-      continuousPos.set(rawPos);
-      const nearest = Math.min(total - 1, Math.max(0, Math.round(rawPos)));
-      setActiveIndex(nearest);
-    });
-    return unsub;
+    const last = features.length - 1;
+    if (last < 0) return;
+    const sync = (progress: number) => {
+      continuousPos.set(Math.max(0, Math.min(1, progress)) * last);
+    };
+    sync(scrollYProgress.get());
+    return scrollYProgress.on("change", sync);
   }, [scrollYProgress, features.length, continuousPos]);
 
-  // Recompute card positions on every spring frame tick
+  // Move the cards on spring ticks. Only a change of active card needs React.
   useEffect(() => {
     const total = features.length;
-    if (total === 0) return;
-
-    const compute = (pos: number) => {
-      const angleStep = -(2 * Math.PI) / total;
-      return features.map((_, index) => {
-        // Fractional angle — continuous, no snapping
-        const angle = (index - pos) * angleStep + Math.PI / 2;
-        const x = Math.cos(angle) * dimensions.radiusX;
-        const y = -(1 - Math.sin(angle)) * dimensions.radiusY;
-
-        // Fractional circular distance to front position
-        const raw = ((index - pos) % total + total) % total;
-        const fractionalDist = raw > total / 2 ? total - raw : raw;
-
-        const scale =
-          fractionalDist < 0.5
-            ? 1.15 - fractionalDist * 0.3
-            : Math.max(0.62, 0.78 - (fractionalDist - 0.5) * 0.16);
-        const opacity =
-          fractionalDist < 0.5
-            ? 1 - fractionalDist * 0.4
-            : Math.max(0.2, 0.6 - fractionalDist * 0.12);
-        const zIndex = Math.round(30 - fractionalDist * 5);
-
-        return { x, y, scale, opacity, zIndex };
-      });
+    if (!total) return;
+    const step = -2 * Math.PI / total;
+    let previous = -1;
+    const paint = (position: number) => {
+      const nearest = Math.max(0, Math.min(total - 1, Math.round(position)));
+      if (previous !== nearest) {
+        previous = nearest;
+        setActiveIndex(nearest);
+      }
+      for (let i = 0; i < total; i++) {
+        const card = cards.current[i];
+        if (!card) continue;
+        const angle = (i - position) * step;
+        const x = -Math.sin(angle) * dimensions.radiusX;
+        const y = (Math.cos(angle) - 1) * dimensions.radiusY;
+        const delta = Math.abs(i - position) % total;
+        const distance = Math.min(delta, total - delta);
+        // Interpolate continuously between the front and side card sizes.
+        const t = Math.min(1, distance);
+        const blend = t * t * (3 - 2 * t);
+        const tail = Math.max(0, distance - 1);
+        const scale = Math.max(0.62, 1.15 - 0.45 * blend - 0.16 * tail);
+        const opacity = Math.max(0.2, 1 - 0.52 * blend - 0.12 * tail);
+        card.style.transform = "translate3d(" + x + "px," + y + "px,0) scale(" + scale + ")";
+        card.style.opacity = String(opacity);
+        const layer = String(Math.round(30 - distance * 5));
+        if (card.style.zIndex !== layer) card.style.zIndex = layer;
+      }
     };
-
-    // Seed initial positions
-    setCardPositions(compute(smoothPos.get()));
-
-    // Update on every spring frame
-    const unsub = smoothPos.on("change", (pos) => {
-      setCardPositions(compute(pos));
-    });
-    return unsub;
+    paint(smoothPos.get());
+    return smoothPos.on("change", paint);
   }, [smoothPos, features, dimensions]);
 
   const total = features.length;
@@ -228,15 +215,14 @@ export function FeaturesSection() {
 
           {/* ── Orbiting cards — positions driven by spring on every frame ── */}
           {features.map((feature, index) => {
-            const pos = cardPositions[index] ?? { x: 0, y: 0, scale: 1, opacity: 1, zIndex: 10 };
             const isActive = index === activeIndex;
 
             return (
               <div
                 key={feature._id ?? index}
+                ref={(node) => { cards.current[index] = node; }}
                 onClick={() => {
                   continuousPos.set(index);
-                  setActiveIndex(index);
                 }}
                 style={{
                   position: "absolute",
@@ -247,10 +233,7 @@ export function FeaturesSection() {
                   marginLeft: -(dimensions.cardW / 2),
                   marginTop: -(dimensions.cardH / 2),
                   cursor: isActive ? "default" : "pointer",
-                  zIndex: pos.zIndex,
-                  // Spring drives transform directly — no CSS transition lag
-                  transform: `translate(${pos.x}px, ${pos.y}px) scale(${pos.scale})`,
-                  opacity: pos.opacity,
+                  opacity: 0,
                   willChange: "transform, opacity",
                 }}
               >
@@ -263,7 +246,7 @@ export function FeaturesSection() {
                     boxShadow: isActive
                       ? "0 0 50px 8px rgba(197,168,128,0.28), 0 24px 70px rgba(0,0,0,0.7)"
                       : "0 8px 25px rgba(0,0,0,0.35)",
-                    transition: "border 0.3s, box-shadow 0.3s",
+                    transition: "border-color 0.3s",
                   }}
                 >
                   <div className="w-full h-full relative overflow-hidden bg-black/40">
@@ -340,7 +323,6 @@ export function FeaturesSection() {
                   aria-label={`Go to feature ${i + 1}`}
                   onClick={() => {
                     continuousPos.set(i);
-                    setActiveIndex(i);
                   }}
                   className="transition-all duration-300 rounded-full cursor-pointer hover:opacity-100"
                   style={{
